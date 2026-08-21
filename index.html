@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sim-to-Real 實戰環路 · Isaac Sim 展示 Demo</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">◈</span>
+      <div>
+        <h1>具身智慧 · Sim-to-Real 實戰環路</h1>
+        <p class="subtitle">Isaac Sim / Omniverse 工作流程互動展示 Demo</p>
+      </div>
+    </div>
+    <div class="phase-tracker" id="phaseTracker">
+      <span class="phase" data-phase="digital-twin">① 數位雙生</span>
+      <span class="phase" data-phase="verify">② 雙重驗證</span>
+      <span class="phase" data-phase="gap">③ 消除虛實誤差</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 左：控制面板 -->
+    <aside class="panel controls">
+      <section class="card">
+        <h2>任務情境 <small>Scenario</small></h2>
+        <div class="segmented" id="scenarioSwitch">
+          <button data-scn="ARM" class="active">機械手臂搬運</button>
+          <button data-scn="NAV">移動機器人導航</button>
+        </div>
+        <p class="hint" id="scnHint">6 軸手臂 Pick-and-Place 抓取搬運。</p>
+      </section>
+
+      <section class="card">
+        <h2>驗證模式 <small>Dual Verification</small></h2>
+        <div class="segmented" id="modeSwitch">
+          <button data-mode="SIL" class="active">SIL 軟體迴路</button>
+          <button data-mode="HIL">HIL 硬體迴路</button>
+        </div>
+        <p class="hint" id="modeHint">純模擬環境測試與優化 AI 控制演算法。</p>
+      </section>
+
+      <section class="card">
+        <h2>Domain Randomization <small>領域隨機化</small></h2>
+
+        <label class="slider">
+          <span>感測雜訊 Sensor Noise <b id="sensorVal">30%</b></span>
+          <input type="range" id="sensorNoise" min="0" max="100" value="30" />
+        </label>
+        <label class="slider">
+          <span>致動誤差 Actuation Error <b id="actVal">25%</b></span>
+          <input type="range" id="actuationError" min="0" max="100" value="25" />
+        </label>
+        <label class="slider">
+          <span>光照隨機化 Lighting <b id="lightVal">40%</b></span>
+          <input type="range" id="lighting" min="0" max="100" value="40" />
+        </label>
+        <label class="slider highlight">
+          <span>領域隨機化訓練覆蓋 <b id="drVal">60%</b></span>
+          <input type="range" id="domainRand" min="0" max="100" value="60" />
+        </label>
+        <p class="hint">提高「訓練覆蓋」可讓策略對雜訊更穩健，縮小虛實誤差。</p>
+      </section>
+
+      <section class="card">
+        <h2>模擬控制</h2>
+        <div class="btn-row">
+          <button id="playBtn" class="primary">▶ 開始</button>
+          <button id="resetBtn">↺ 重置</button>
+        </div>
+        <button id="sweepBtn" class="sweep-btn">⚡ 一鍵對照（掃描 DR 0→100%）</button>
+        <label class="slider">
+          <span>速度 Speed <b id="speedVal">1.0×</b></span>
+          <input type="range" id="speed" min="25" max="250" value="100" />
+        </label>
+      </section>
+    </aside>
+
+    <!-- 中：雙生視圖 -->
+    <section class="stage">
+      <div class="twin">
+        <div class="viewport">
+          <div class="vp-head"><span class="tag sim">SIMULATION · 數位雙生</span><span id="simState" class="state">IDLE</span></div>
+          <canvas id="simCanvas" width="520" height="420"></canvas>
+        </div>
+        <div class="viewport">
+          <div class="vp-head"><span class="tag real">REAL · 實體手臂訊號</span><span id="realState" class="state">IDLE</span></div>
+          <canvas id="realCanvas" width="520" height="420"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右：遙測 -->
+    <aside class="panel telemetry">
+      <section class="card metric-card">
+        <h2>Sim-to-Real Gap</h2>
+        <div class="big-metric"><span id="gapValue">0.0</span><small>mm</small></div>
+        <div class="meter"><div class="meter-fill" id="gapMeter"></div></div>
+        <p class="hint" id="gapVerdict">—</p>
+        <p class="data-source" id="dataSource" data-kind="modeled">模型推估</p>
+      </section>
+
+      <section class="card metric-card">
+        <h2>任務成功率</h2>
+        <div class="big-metric success"><span id="successValue">—</span><small>%</small></div>
+        <div class="meter"><div class="meter-fill success" id="successMeter"></div></div>
+      </section>
+
+      <section class="card">
+        <h2>即時遙測 Telemetry</h2>
+        <ul class="telemetry-list">
+          <li><span>迴路延遲</span><b id="latency">— ms</b></li>
+          <li><span id="lblPos">末端座標 (sim)</span><b id="eePos">—</b></li>
+          <li><span>感知偏差</span><b id="perceptErr">—</b></li>
+          <li><span id="lblCycle">已完成搬運</span><b id="cycleCount">0</b></li>
+          <li><span>控制頻率</span><b id="fps">— Hz</b></li>
+        </ul>
+      </section>
+
+      <section class="card" id="sweepCard">
+        <h2>一鍵對照 <small>Gap vs 領域隨機化</small></h2>
+        <canvas id="sweepChart" width="288" height="130"></canvas>
+        <p class="hint" id="sweepHint">按上方「⚡ 一鍵對照」自動掃描 DR 0→100%，繪出 Gap 收斂曲線。</p>
+      </section>
+
+      <section class="card log-card">
+        <h2>環路事件日誌</h2>
+        <ul class="log" id="log"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    展示用途 · 純前端模擬（非真實 Isaac Sim 執行）· 對應「跨越虛實鴻溝 Sim-to-Real」實戰環路
+  </footer>
+
+  <script src="src/calibration.js"></script>
+  <script src="src/robotics.js"></script>
+  <script src="src/navigation.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

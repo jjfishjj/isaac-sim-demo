@@ -1,0 +1,9 @@
+# 實測校準資料是跑 brev/dr_sweep.py 產生的，不進版控：
+# 它綁定特定機器、特定 Isaac Sim 版本、特定設定，commit 進來只會讓人
+# 分不清眼前這份是誰在什麼條件下量的。格式範例看 data/calibration.example.json。
+data/calibration.json
+
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
